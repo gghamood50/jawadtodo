@@ -451,13 +451,16 @@
                         </div>
                         
                         <div className="flex flex-col gap-1">
-                            <button className="flex items-center gap-3 px-3 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg">
+                            <button
+                                onClick={() => setActiveFilter('Settings')}
+                                className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm font-medium
+                                    ${activeFilter === 'Settings'
+                                    ? 'bg-[#137fec]/10 dark:bg-[#233648] text-[#137fec] dark:text-white'
+                                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5'
+                                    }`}
+                            >
                                 <span className="material-symbols-outlined">settings</span>
-                                <p className="text-sm font-medium">Settings</p>
-                            </button>
-                            <button className="flex items-center gap-3 px-3 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg">
-                                <span className="material-symbols-outlined">logout</span>
-                                <p className="text-sm font-medium">Logout</p>
+                                <p>Settings</p>
                             </button>
                         </div>
                     </aside>
@@ -505,62 +508,91 @@
                         <main className="flex-1 overflow-y-auto p-4 md:p-8 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
                             <div className="mx-auto max-w-7xl pb-10">
                                 
-                                {/* PageHeading */}
-                                <div className="flex flex-wrap items-center justify-between gap-4">
-                                    <div className="flex flex-col gap-1">
-                                        <p className="text-3xl font-bold text-gray-900 dark:text-white">{activeFilter}</p>
-                                        <p className="text-base font-normal text-gray-500 dark:text-gray-400">
-                                            {activeFilter === 'All Tasks' ? "Here's a list of all your tasks." : `Viewing ${activeFilter.toLowerCase()} tasks.`}
-                                        </p>
-                                    </div>
-                                    <button 
-                                        onClick={() => { setEditingTask(null); setIsModalOpen(true); }}
-                                        className="flex h-10 min-w-[84px] cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-lg bg-[#137fec] px-4 text-sm font-bold text-white shadow-sm hover:bg-blue-600 transition-all active:scale-95"
-                                    >
-                                        <span className="material-symbols-outlined">add</span>
-                                        <span className="truncate">Add Task</span>
-                                    </button>
-                                </div>
-
-                                {/* ToolBar */}
-                                <div className="mt-6 flex flex-col sm:flex-row justify-between gap-4 border-b border-gray-200 dark:border-[#233648] py-3">
-                                    <div className="flex gap-2 items-center w-full sm:w-auto">
-                                        <div className="relative w-full sm:w-64">
-                                            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xl">search</span>
-                                            <input 
-                                                type="text" 
-                                                placeholder="Search tasks..."
-                                                value={searchQuery}
-                                                onChange={(e) => setSearchQuery(e.target.value)}
-                                                className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-[#192633] border-none rounded-lg text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-[#137fec]"
-                                            />
+                                {activeFilter === 'Settings' ? (
+                                    <>
+                                        <div className="flex flex-col gap-1 mb-6">
+                                            <p className="text-3xl font-bold text-gray-900 dark:text-white">Settings</p>
+                                             <p className="text-base font-normal text-gray-500 dark:text-gray-400">
+                                                Manage your preferences.
+                                            </p>
                                         </div>
-                                        {selectedTasks.size > 0 && (
-                                            <button 
-                                                onClick={handleBulkDelete}
-                                                className="flex items-center gap-1 px-3 py-2 text-red-600 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-lg text-sm font-medium transition-colors"
-                                            >
-                                                <span className="material-symbols-outlined text-lg">delete</span>
-                                                <span className="hidden sm:inline">Delete ({selectedTasks.size})</span>
-                                            </button>
-                                        )}
-                                    </div>
-                                    
-                                    <button 
-                                        onClick={() => {
-                                            const modes = ['date', 'priority', 'status'];
-                                            const next = modes[(modes.indexOf(sortBy) + 1) % modes.length];
-                                            setSortBy(next);
-                                        }}
-                                        className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-gray-100 dark:bg-[#233648] px-4 text-sm font-medium text-gray-700 dark:text-white hover:bg-gray-200 dark:hover:bg-[#2e4359] transition-colors"
-                                    >
-                                        <span className="material-symbols-outlined text-base">swap_vert</span>
-                                        <span className="truncate">Sort: {sortBy.charAt(0).toUpperCase() + sortBy.slice(1)}</span>
-                                    </button>
-                                </div>
 
-                                {/* Table */}
-                                <div className="mt-4 overflow-hidden rounded-lg border border-gray-200 dark:border-[#233648] shadow-sm bg-white dark:bg-[#101922]">
+                                        <div className="bg-white dark:bg-[#1e293b] rounded-xl shadow-sm border border-gray-200 dark:border-[#233648] overflow-hidden">
+                                            <div className="p-6 flex items-center justify-between">
+                                                 <div>
+                                                    <h3 className="text-lg font-medium text-gray-900 dark:text-white">Dark Mode</h3>
+                                                    <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                                                        Switch between light and dark themes.
+                                                    </p>
+                                                </div>
+
+                                                <button
+                                                    onClick={() => setIsDarkMode(!isDarkMode)}
+                                                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#137fec] focus:ring-offset-2 ${isDarkMode ? 'bg-[#137fec]' : 'bg-gray-200 dark:bg-gray-700'}`}
+                                                >
+                                                     <span className={`${isDarkMode ? 'translate-x-6' : 'translate-x-1'} inline-block h-4 w-4 transform rounded-full bg-white transition-transform`} />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <>
+                                        {/* PageHeading */}
+                                        <div className="flex flex-wrap items-center justify-between gap-4">
+                                            <div className="flex flex-col gap-1">
+                                                <p className="text-3xl font-bold text-gray-900 dark:text-white">{activeFilter}</p>
+                                                <p className="text-base font-normal text-gray-500 dark:text-gray-400">
+                                                    {activeFilter === 'All Tasks' ? "Here's a list of all your tasks." : `Viewing ${activeFilter.toLowerCase()} tasks.`}
+                                                </p>
+                                            </div>
+                                            <button 
+                                                onClick={() => { setEditingTask(null); setIsModalOpen(true); }}
+                                                className="flex h-10 min-w-[84px] cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-lg bg-[#137fec] px-4 text-sm font-bold text-white shadow-sm hover:bg-blue-600 transition-all active:scale-95"
+                                            >
+                                                <span className="material-symbols-outlined">add</span>
+                                                <span className="truncate">Add Task</span>
+                                            </button>
+                                        </div>
+
+                                        {/* ToolBar */}
+                                        <div className="mt-6 flex flex-col sm:flex-row justify-between gap-4 border-b border-gray-200 dark:border-[#233648] py-3">
+                                            <div className="flex gap-2 items-center w-full sm:w-auto">
+                                                <div className="relative w-full sm:w-64">
+                                                    <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xl">search</span>
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Search tasks..."
+                                                        value={searchQuery}
+                                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                                        className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-[#192633] border-none rounded-lg text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-[#137fec]"
+                                                    />
+                                                </div>
+                                                {selectedTasks.size > 0 && (
+                                                    <button
+                                                        onClick={handleBulkDelete}
+                                                        className="flex items-center gap-1 px-3 py-2 text-red-600 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-lg text-sm font-medium transition-colors"
+                                                    >
+                                                        <span className="material-symbols-outlined text-lg">delete</span>
+                                                        <span className="hidden sm:inline">Delete ({selectedTasks.size})</span>
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            <button
+                                                onClick={() => {
+                                                    const modes = ['date', 'priority', 'status'];
+                                                    const next = modes[(modes.indexOf(sortBy) + 1) % modes.length];
+                                                    setSortBy(next);
+                                                }}
+                                                className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-gray-100 dark:bg-[#233648] px-4 text-sm font-medium text-gray-700 dark:text-white hover:bg-gray-200 dark:hover:bg-[#2e4359] transition-colors"
+                                            >
+                                                <span className="material-symbols-outlined text-base">swap_vert</span>
+                                                <span className="truncate">Sort: {sortBy.charAt(0).toUpperCase() + sortBy.slice(1)}</span>
+                                            </button>
+                                        </div>
+
+                                        {/* Table */}
+                                        <div className="mt-4 overflow-hidden rounded-lg border border-gray-200 dark:border-[#233648] shadow-sm bg-white dark:bg-[#101922]">
                                     <div className="overflow-x-auto">
                                         <table className="min-w-full divide-y divide-gray-200 dark:divide-[#233648]">
                                             <thead className="bg-gray-50 dark:bg-[#192633]">
@@ -648,6 +680,8 @@
                                         </table>
                                     </div>
                                 </div>
+                             </>
+                         )}
                             </div>
                         </main>
                     </div>
