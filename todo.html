@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskForge - Task Manager</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    
+    <!-- Fonts & Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;900&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+
+    <!-- Tailwind Config -->
+    <script>
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#137fec",
+                        "background-light": "#f6f7f8",
+                        "background-dark": "#101922",
+                    },
+                    fontFamily: {
+                        "display": ["Inter", "sans-serif"]
+                    },
+                },
+            },
+        }
+    </script>
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+        /* Smooth fade for dark mode transition */
+        html, body, div, span, p, h1, h2, h3, button, input, select, td, th {
+            transition-property: background-color, border-color, color, fill, stroke;
+            transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+            transition-duration: 300ms;
+        }
+    </style>
+
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-[#333333] dark:text-gray-200 h-screen w-full overflow-hidden">
+    
+    <div id="root" class="h-full w-full"></div>
+
+    <!-- Application Script -->
+    <script type="text/babel" data-type="module">
+        // Import Firebase modules
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+        import { 
+            getAuth, 
+            signInAnonymously, 
+            onAuthStateChanged,
+            signInWithCustomToken 
+        } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+        import { 
+            getFirestore, 
+            collection, 
+            addDoc, 
+            updateDoc, 
+            deleteDoc, 
+            doc, 
+            onSnapshot, 
+            serverTimestamp, 
+            query, 
+            orderBy 
+        } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+        // --- Configuration & Globals ---
+        const { useState, useEffect, useMemo } = React;
+
+        // --- FIREBASE CONFIGURATION ---
+        // REPLACE THE OBJECT BELOW WITH YOUR OWN FIREBASE CONFIG IF RUNNING LOCALLY
+        let firebaseConfig;
+        let appId = 'default-app-id';
+        
+        try {
+            if (typeof __firebase_config !== 'undefined') {
+                firebaseConfig = JSON.parse(__firebase_config);
+                appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            } else {
+                 // Placeholder: Add your config here to make it work locally
+                 // firebaseConfig = { apiKey: "...", authDomain: "...", projectId: "...", ... };
+                 console.warn("No Firebase config found. App will not persist data.");
+            }
+        } catch (e) {
+            console.error("Config Error:", e);
+        }
+
+        let app, auth, db;
+        if (firebaseConfig) {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+        }
+
+        // --- COMPONENTS ---
+
+        const TaskModal = ({ isOpen, onClose, onSave, task = null }) => {
+            const [formData, setFormData] = useState({
+                title: '',
+                dueDate: new Date().toISOString().split('T')[0],
+                priority: 'Medium',
+                status: 'To Do'
+            });
+
+            useEffect(() => {
+                if (task) {
+                    setFormData({
+                        title: task.title,
+                        dueDate: task.dueDate,
+                        priority: task.priority,
+                        status: task.status
+                    });
+                } else {
+                    setFormData({
+                        title: '',
+                        dueDate: new Date().toISOString().split('T')[0],
+                        priority: 'Medium',
+                        status: 'To Do'
+                    });
+                }
+            }, [task, isOpen]);
+
+            if (!isOpen) return null;
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                onSave(formData);
+                onClose();
+            };
+
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+                    <div className="w-full max-w-md bg-white dark:bg-[#1e293b] rounded-xl shadow-2xl overflow-hidden zoom-in duration-200">
+                        <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
+                            <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                                {task ? 'Edit Task' : 'Add New Task'}
+                            </h3>
+                            <button onClick={onClose} className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
+                                <span className="material-symbols-outlined">close</span>
+                            </button>
+                        </div>
+                        <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Task Name</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={formData.title}
+                                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                                    className="w-full rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-[#0f172a] text-gray-900 dark:text-white focus:ring-2 focus:ring-[#137fec] focus:border-transparent form-input"
+                                    placeholder="e.g., Redesign Homepage"
+                                />
+                            </div>
+                            
+                            <div>
+                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Due Date</label>
+                                <input
+                                    type="date"
+                                    required
+                                    value={formData.dueDate}
+                                    onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
+                                    className="w-full rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-[#0f172a] text-gray-900 dark:text-white focus:ring-2 focus:ring-[#137fec] focus:border-transparent form-input"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Priority</label>
+                                    <select
+                                        value={formData.priority}
+                                        onChange={(e) => setFormData({ ...formData, priority: e.target.value })}
+                                        className="w-full rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-[#0f172a] text-gray-900 dark:text-white focus:ring-2 focus:ring-[#137fec] focus:border-transparent form-select"
+                                    >
+                                        <option value="Low">Low</option>
+                                        <option value="Medium">Medium</option>
+                                        <option value="High">High</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Status</label>
+                                    <select
+                                        value={formData.status}
+                                        onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                                        className="w-full rounded-lg border-gray-300 dark:border-gray-600 bg-white dark:bg-[#0f172a] text-gray-900 dark:text-white focus:ring-2 focus:ring-[#137fec] focus:border-transparent form-select"
+                                    >
+                                        <option value="To Do">To Do</option>
+                                        <option value="In Progress">In Progress</option>
+                                        <option value="Completed">Completed</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="mt-4 flex justify-end gap-3">
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="px-4 py-2 text-sm font-bold text-white bg-[#137fec] hover:bg-blue-600 rounded-lg shadow-sm transition-colors"
+                                >
+                                    {task ? 'Save Changes' : 'Create Task'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            );
+        };
+
+        function App() {
+            const [user, setUser] = useState(null);
+            const [tasks, setTasks] = useState([]);
+            const [loading, setLoading] = useState(true);
+            
+            // UI State
+            const [isDarkMode, setIsDarkMode] = useState(true);
+            const [activeFilter, setActiveFilter] = useState('All Tasks');
+            const [searchQuery, setSearchQuery] = useState('');
+            const [sortBy, setSortBy] = useState('date');
+            const [isModalOpen, setIsModalOpen] = useState(false);
+            const [editingTask, setEditingTask] = useState(null);
+            const [selectedTasks, setSelectedTasks] = useState(new Set());
+
+            // --- Theme Effect ---
+            useEffect(() => {
+                const root = window.document.documentElement;
+                if (isDarkMode) {
+                    root.classList.add('dark');
+                    root.classList.remove('light');
+                } else {
+                    root.classList.remove('dark');
+                    root.classList.add('light');
+                }
+            }, [isDarkMode]);
+
+            // --- Auth & Data Fetching ---
+            useEffect(() => {
+                if (!auth) {
+                    setLoading(false);
+                    return;
+                }
+                const initAuth = async () => {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                };
+                initAuth();
+                const unsubscribe = onAuthStateChanged(auth, setUser);
+                return () => unsubscribe();
+            }, []);
+
+            useEffect(() => {
+                if (!user || !db) {
+                    setLoading(false);
+                    return;
+                }
+
+                const q = query(collection(db, 'artifacts', appId, 'users', user.uid, 'tasks'));
+                const unsubscribe = onSnapshot(q, (snapshot) => {
+                    const fetchedTasks = snapshot.docs.map(doc => ({
+                        id: doc.id,
+                        ...doc.data()
+                    }));
+                    setTasks(fetchedTasks);
+                    setLoading(false);
+                }, (error) => {
+                    console.error("Error fetching tasks:", error);
+                    setLoading(false);
+                });
+
+                return () => unsubscribe();
+            }, [user]);
+
+            // --- Logic ---
+
+            const handleAddTask = async (taskData) => {
+                if (!user || !db) return;
+                try {
+                    await addDoc(collection(db, 'artifacts', appId, 'users', user.uid, 'tasks'), {
+                        ...taskData,
+                        createdAt: serverTimestamp()
+                    });
+                } catch (error) {
+                    console.error("Error adding task:", error);
+                }
+            };
+
+            const handleUpdateTask = async (taskData) => {
+                if (!user || !editingTask || !db) return;
+                try {
+                    await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'tasks', editingTask.id), taskData);
+                } catch (error) {
+                    console.error("Error updating task:", error);
+                }
+            };
+
+            const handleDeleteTask = async (taskId) => {
+                if (!user || !db) return;
+                if (confirm('Are you sure you want to delete this task?')) {
+                    try {
+                        await deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'tasks', taskId));
+                        if (selectedTasks.has(taskId)) {
+                            const newSelected = new Set(selectedTasks);
+                            newSelected.delete(taskId);
+                            setSelectedTasks(newSelected);
+                        }
+                    } catch (error) {
+                        console.error("Error deleting task:", error);
+                    }
+                }
+            };
+
+            const handleBulkDelete = async () => {
+                if (!user || selectedTasks.size === 0 || !db) return;
+                if (confirm(`Delete ${selectedTasks.size} selected tasks?`)) {
+                    try {
+                        const promises = Array.from(selectedTasks).map(id => 
+                            deleteDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'tasks', id))
+                        );
+                        await Promise.all(promises);
+                        setSelectedTasks(new Set());
+                    } catch (error) {
+                        console.error("Error bulk deleting:", error);
+                    }
+                }
+            };
+
+            const toggleSelection = (taskId) => {
+                const newSelected = new Set(selectedTasks);
+                if (newSelected.has(taskId)) {
+                    newSelected.delete(taskId);
+                } else {
+                    newSelected.add(taskId);
+                }
+                setSelectedTasks(newSelected);
+            };
+
+            const toggleSelectAll = () => {
+                if (selectedTasks.size === filteredTasks.length) {
+                    setSelectedTasks(new Set());
+                } else {
+                    setSelectedTasks(new Set(filteredTasks.map(t => t.id)));
+                }
+            };
+
+            // --- Filtering & Sorting ---
+
+            const filteredTasks = useMemo(() => {
+                let result = [...tasks];
+
+                // Filter by Tab
+                const today = new Date().toISOString().split('T')[0];
+                if (activeFilter === 'Today') {
+                    result = result.filter(t => t.dueDate === today);
+                } else if (activeFilter === 'Upcoming') {
+                    result = result.filter(t => t.dueDate > today);
+                } else if (activeFilter === 'Completed') {
+                    result = result.filter(t => t.status === 'Completed');
+                }
+
+                // Search
+                if (searchQuery) {
+                    result = result.filter(t => t.title.toLowerCase().includes(searchQuery.toLowerCase()));
+                }
+
+                // Sort
+                result.sort((a, b) => {
+                    if (sortBy === 'date') return new Date(a.dueDate) - new Date(b.dueDate);
+                    if (sortBy === 'priority') {
+                        const pMap = { High: 3, Medium: 2, Low: 1 };
+                        return pMap[b.priority] - pMap[a.priority];
+                    }
+                    if (sortBy === 'status') return a.status.localeCompare(b.status);
+                    return 0;
+                });
+
+                return result;
+            }, [tasks, activeFilter, searchQuery, sortBy]);
+
+            const getPriorityColor = (p) => {
+                switch(p) {
+                    case 'High': return 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300';
+                    case 'Medium': return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300';
+                    case 'Low': return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
+                    default: return 'bg-gray-100 text-gray-800';
+                }
+            };
+
+            const getStatusColor = (s) => {
+                switch(s) {
+                    case 'Completed': return 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300';
+                    case 'In Progress': return 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300';
+                    case 'To Do': return 'bg-gray-100 text-gray-800 dark:bg-gray-600 dark:text-gray-200';
+                    default: return 'bg-gray-100';
+                }
+            };
+
+            return (
+                <div className="flex h-full w-full bg-[#f6f7f8] dark:bg-[#101922] font-['Inter'] transition-colors duration-300">
+                    {/* --- SideNavBar --- */}
+                    <aside className="hidden md:flex h-full w-64 flex-col justify-between border-r border-gray-200 dark:border-[#233648] bg-white dark:bg-[#101922] p-4">
+                        <div className="flex flex-col gap-8">
+                            <div className="flex items-center gap-3 px-3">
+                                <div className="text-[#137fec] w-7 h-7">
+                                    <svg fill="none" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M4 4H17.3334V17.3334H30.6666V30.6666H44V44H4V4Z" fill="currentColor"></path>
+                                    </svg>
+                                </div>
+                                <h2 className="text-lg font-bold tracking-[-0.015em] text-gray-800 dark:text-white">TaskForge</h2>
+                            </div>
+                            
+                            <div className="flex flex-col gap-2">
+                                {[
+                                    { name: 'All Tasks', icon: 'list' },
+                                    { name: 'Today', icon: 'today' },
+                                    { name: 'Upcoming', icon: 'calendar_month' },
+                                    { name: 'Completed', icon: 'check_circle' }
+                                ].map((item) => (
+                                    <button 
+                                        key={item.name}
+                                        onClick={() => setActiveFilter(item.name)}
+                                        className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors text-sm font-medium
+                                            ${activeFilter === item.name 
+                                            ? 'bg-[#137fec]/10 dark:bg-[#233648] text-[#137fec] dark:text-white' 
+                                            : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5'
+                                            }`}
+                                    >
+                                        <span className="material-symbols-outlined">{item.icon}</span>
+                                        <p>{item.name}</p>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                        
+                        <div className="flex flex-col gap-1">
+                            <button className="flex items-center gap-3 px-3 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg">
+                                <span className="material-symbols-outlined">settings</span>
+                                <p className="text-sm font-medium">Settings</p>
+                            </button>
+                            <button className="flex items-center gap-3 px-3 py-2 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/5 rounded-lg">
+                                <span className="material-symbols-outlined">logout</span>
+                                <p className="text-sm font-medium">Logout</p>
+                            </button>
+                        </div>
+                    </aside>
+
+                    {/* --- Main Content --- */}
+                    <div className="flex flex-1 flex-col h-full overflow-hidden">
+                        
+                        {/* TopNavBar */}
+                        <header className="flex h-16 items-center justify-between border-b border-gray-200 dark:border-[#233648] px-4 md:px-8 bg-white dark:bg-[#101922] shrink-0">
+                            <div className="flex-1 md:hidden">
+                                <div className="flex items-center gap-2 text-[#137fec] font-bold">
+                                    <span className="material-symbols-outlined">menu</span>
+                                    TaskForge
+                                </div>
+                            </div>
+                            <div className="hidden md:block flex-1"></div>
+                            
+                            <div className="flex items-center gap-4">
+                                <button className="flex h-10 w-10 cursor-pointer items-center justify-center overflow-hidden rounded-full text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors">
+                                    <span className="material-symbols-outlined">notifications</span>
+                                </button>
+                                <button 
+                                    onClick={() => setIsDarkMode(!isDarkMode)}
+                                    className="flex h-10 w-10 cursor-pointer items-center justify-center overflow-hidden rounded-full text-gray-500 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                                    title="Toggle Dark Mode"
+                                >
+                                    <span className="material-symbols-outlined">
+                                        {isDarkMode ? 'light_mode' : 'dark_mode'}
+                                    </span>
+                                </button>
+                                <div className="flex items-center gap-3 pl-2 border-l border-gray-200 dark:border-gray-700">
+                                    <div 
+                                        className="bg-center bg-no-repeat aspect-square bg-cover rounded-full size-10 ring-2 ring-gray-100 dark:ring-gray-700"
+                                        style={{backgroundImage: 'url("https://api.dicebear.com/9.x/avataaars/svg?seed=Felix")'}}
+                                    ></div>
+                                    <div className="flex flex-col text-sm hidden sm:block">
+                                        <h1 className="font-medium text-gray-800 dark:text-white">John Doe</h1>
+                                        <p className="text-gray-500 dark:text-gray-400 text-xs">john.doe@email.com</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </header>
+
+                        {/* Main Task Area */}
+                        <main className="flex-1 overflow-y-auto p-4 md:p-8 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600">
+                            <div className="mx-auto max-w-7xl pb-10">
+                                
+                                {/* PageHeading */}
+                                <div className="flex flex-wrap items-center justify-between gap-4">
+                                    <div className="flex flex-col gap-1">
+                                        <p className="text-3xl font-bold text-gray-900 dark:text-white">{activeFilter}</p>
+                                        <p className="text-base font-normal text-gray-500 dark:text-gray-400">
+                                            {activeFilter === 'All Tasks' ? "Here's a list of all your tasks." : `Viewing ${activeFilter.toLowerCase()} tasks.`}
+                                        </p>
+                                    </div>
+                                    <button 
+                                        onClick={() => { setEditingTask(null); setIsModalOpen(true); }}
+                                        className="flex h-10 min-w-[84px] cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-lg bg-[#137fec] px-4 text-sm font-bold text-white shadow-sm hover:bg-blue-600 transition-all active:scale-95"
+                                    >
+                                        <span className="material-symbols-outlined">add</span>
+                                        <span className="truncate">Add Task</span>
+                                    </button>
+                                </div>
+
+                                {/* ToolBar */}
+                                <div className="mt-6 flex flex-col sm:flex-row justify-between gap-4 border-b border-gray-200 dark:border-[#233648] py-3">
+                                    <div className="flex gap-2 items-center w-full sm:w-auto">
+                                        <div className="relative w-full sm:w-64">
+                                            <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xl">search</span>
+                                            <input 
+                                                type="text" 
+                                                placeholder="Search tasks..."
+                                                value={searchQuery}
+                                                onChange={(e) => setSearchQuery(e.target.value)}
+                                                className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-[#192633] border-none rounded-lg text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:ring-2 focus:ring-[#137fec]"
+                                            />
+                                        </div>
+                                        {selectedTasks.size > 0 && (
+                                            <button 
+                                                onClick={handleBulkDelete}
+                                                className="flex items-center gap-1 px-3 py-2 text-red-600 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 rounded-lg text-sm font-medium transition-colors"
+                                            >
+                                                <span className="material-symbols-outlined text-lg">delete</span>
+                                                <span className="hidden sm:inline">Delete ({selectedTasks.size})</span>
+                                            </button>
+                                        )}
+                                    </div>
+                                    
+                                    <button 
+                                        onClick={() => {
+                                            const modes = ['date', 'priority', 'status'];
+                                            const next = modes[(modes.indexOf(sortBy) + 1) % modes.length];
+                                            setSortBy(next);
+                                        }}
+                                        className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-gray-100 dark:bg-[#233648] px-4 text-sm font-medium text-gray-700 dark:text-white hover:bg-gray-200 dark:hover:bg-[#2e4359] transition-colors"
+                                    >
+                                        <span className="material-symbols-outlined text-base">swap_vert</span>
+                                        <span className="truncate">Sort: {sortBy.charAt(0).toUpperCase() + sortBy.slice(1)}</span>
+                                    </button>
+                                </div>
+
+                                {/* Table */}
+                                <div className="mt-4 overflow-hidden rounded-lg border border-gray-200 dark:border-[#233648] shadow-sm bg-white dark:bg-[#101922]">
+                                    <div className="overflow-x-auto">
+                                        <table className="min-w-full divide-y divide-gray-200 dark:divide-[#233648]">
+                                            <thead className="bg-gray-50 dark:bg-[#192633]">
+                                                <tr>
+                                                    <th className="w-12 px-6 py-3" scope="col">
+                                                        <input 
+                                                            type="checkbox" 
+                                                            checked={filteredTasks.length > 0 && selectedTasks.size === filteredTasks.length}
+                                                            onChange={toggleSelectAll}
+                                                            className="h-4 w-4 rounded border-gray-300 dark:border-[#324d67] bg-transparent text-[#137fec] focus:ring-[#137fec] dark:checked:bg-[#137fec] form-checkbox"
+                                                        />
+                                                    </th>
+                                                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-300" scope="col">Task Name</th>
+                                                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-300" scope="col">Due Date</th>
+                                                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-300" scope="col">Priority</th>
+                                                    <th className="px-6 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-300" scope="col">Status</th>
+                                                    <th className="relative px-6 py-3" scope="col">
+                                                        <span className="sr-only">Actions</span>
+                                                    </th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-gray-200 dark:divide-[#233648] bg-white dark:bg-[#101922]">
+                                                {loading ? (
+                                                    <tr>
+                                                        <td colSpan="6" className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
+                                                            { !firebaseConfig ? "Firebase not configured." : "Loading tasks..." }
+                                                        </td>
+                                                    </tr>
+                                                ) : filteredTasks.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan="6" className="px-6 py-12 text-center text-gray-500 dark:text-gray-400 flex flex-col items-center justify-center">
+                                                            <span className="material-symbols-outlined text-4xl mb-2 opacity-50">inbox</span>
+                                                            No tasks found
+                                                        </td>
+                                                    </tr>
+                                                ) : (
+                                                    filteredTasks.map((task) => (
+                                                        <tr key={task.id} className="hover:bg-gray-50 dark:hover:bg-white/5 transition-colors group">
+                                                            <td className="px-6 py-4">
+                                                                <input 
+                                                                    type="checkbox"
+                                                                    checked={selectedTasks.has(task.id)}
+                                                                    onChange={() => toggleSelection(task.id)}
+                                                                    className="h-4 w-4 rounded border-gray-300 dark:border-[#324d67] bg-transparent text-[#137fec] focus:ring-[#137fec] dark:checked:bg-[#137fec] form-checkbox"
+                                                                />
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-800 dark:text-white">
+                                                                {task.title}
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                                                                {new Date(task.dueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                                                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getPriorityColor(task.priority)}`}>
+                                                                    {task.priority}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-sm">
+                                                                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getStatusColor(task.status)}`}>
+                                                                    {task.status}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                                                                <div className="flex items-center justify-end gap-2 text-gray-500 dark:text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                                    <button 
+                                                                        onClick={() => { setEditingTask(task); setIsModalOpen(true); }}
+                                                                        className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 hover:text-[#137fec] transition-colors"
+                                                                        title="Edit"
+                                                                    >
+                                                                        <span className="material-symbols-outlined text-base">edit</span>
+                                                                    </button>
+                                                                    <button 
+                                                                        onClick={() => handleDeleteTask(task.id)}
+                                                                        className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-white/10 hover:text-red-500 transition-colors"
+                                                                        title="Delete"
+                                                                    >
+                                                                        <span className="material-symbols-outlined text-base">delete</span>
+                                                                    </button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </main>
+                    </div>
+
+                    <TaskModal 
+                        isOpen={isModalOpen} 
+                        onClose={() => setIsModalOpen(false)} 
+                        onSave={editingTask ? handleUpdateTask : handleAddTask}
+                        task={editingTask}
+                    />
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
